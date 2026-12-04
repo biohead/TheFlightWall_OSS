@@ -18,6 +18,7 @@ static constexpr const char *kBase = "https://hexdb.io/api/v1";
 bool HexDbFetcher::httpGet(const String &url, String &outPayload)
 {
     // Circuit breaker: stop all requests while in blackout window.
+    _lastHttpCode = -1;
     if (_blackoutUntilMs && millis() < _blackoutUntilMs)
     {
         Log.printf("HexDbFetcher: circuit open, skipping %s (%.0f s remaining)\n",
@@ -56,6 +57,7 @@ bool HexDbFetcher::httpGet(const String &url, String &outPayload)
         code = http.GET();
     }
 
+    _lastHttpCode = code;
     if (code != 200)
     {
         Log.printf("HexDbFetcher: HTTP %d for %s\n", code, url.c_str());
@@ -80,6 +82,18 @@ bool HexDbFetcher::httpGet(const String &url, String &outPayload)
 }
 
 // ---------------------------------------------------------------------------
+void HexDbFetcher::storeIata(const String &icao, const String &iata)
+{
+    if (_iataCache.size() >= kMaxIataCache && _iataCache.find(icao) == _iataCache.end())
+    {
+        Log.printf("HexDbFetcher: IATA cache full (%u entries) — clearing\n",
+                   (unsigned)_iataCache.size());
+        _iataCache.clear();
+    }
+    _iataCache[icao] = iata;
+}
+
+// ---------------------------------------------------------------------------
 bool HexDbFetcher::resolveIata(const String &icao, String &outIata)
 {
     if (icao.length() == 0)
@@ -98,7 +112,10 @@ bool HexDbFetcher::resolveIata(const String &icao, String &outIata)
     String payload;
     if (!httpGet(String(kBase) + "/airport/icao/" + icao, payload))
     {
-        _iataCache[icao] = "";   // cache the miss so we never retry this airport
+        // Only a definitive 404 is cached as a known miss; transient failures
+        // (timeouts, 5xx, circuit open) are retried on a later cycle.
+        if (_lastHttpCode == 404)
+            storeIata(icao, "");
         return false;
     }
 
@@ -107,7 +124,7 @@ bool HexDbFetcher::resolveIata(const String &icao, String &outIata)
     if (!deserializeJson(doc, payload) && doc["iata"].is<const char*>())
         iata = doc["iata"].as<const char*>();
 
-    _iataCache[icao] = iata;     // cache hit OR known-empty
+    storeIata(icao, iata);       // cache hit OR known-empty
     Log.printf("HexDbFetcher: airport %s → IATA %s\n",
                icao.c_str(), iata.length() ? iata.c_str() : "(none)");
 

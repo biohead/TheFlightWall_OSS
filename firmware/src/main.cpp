@@ -284,6 +284,11 @@ void loop()
             Log.printf("Speed: %.0f\n", f.velocity);
             Log.printf("Heading: %.0f\n", f.heading);
         }
+
+        Log.printf("Heap: free=%u maxAlloc=%u minFree=%u\n",
+                   (unsigned)ESP.getFreeHeap(),
+                   (unsigned)ESP.getMaxAllocHeap(),
+                   (unsigned)ESP.getMinFreeHeap());
         } // else (ensureWiFi)
     }
 

@@ -45,8 +45,14 @@ private:
 
     // ICAO → IATA airport code cache.  Stored as "" when the airport has no
     // IATA code (e.g. small GA fields) so we never retry a known miss.
+    // Bounded: cleared wholesale when it reaches kMaxIataCache entries.
+    static constexpr size_t  kMaxIataCache = 128;
     std::map<String, String> _iataCache;
 
+    // HTTP status of the most recent httpGet() (-1 = transport error / skipped).
+    int                      _lastHttpCode = -1;
+
+    void storeIata(const String &icao, const String &iata);
     bool httpGet(const String &url, String &outPayload);
 
     // Looks up the IATA code for an ICAO airport code.  Returns true and fills
